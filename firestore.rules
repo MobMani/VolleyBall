@@ -1,0 +1,121 @@
+rules_version = '2';
+
+// Who can do what in the online tournament. Everyone logs in with their mobile number (SMS code).
+// - Admin (organiser): a number in the list below. Keep it the same as src/app/admins.ts.
+//   Can change everything.
+// - Team bidder (captain): the number the organiser set for a team. Can enter the auction room
+//   and bid for that team only.
+// - Player: can register themselves once, look up their own record, and join or leave
+//   tournaments.
+// - Everyone, logged in or not: can read the teams, players, auction and tournaments.
+// Mobile numbers are only readable by the organiser and by the owner of the number.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.phone_number is string;
+    }
+    function myPhone() {
+      return request.auth.token.phone_number;
+    }
+    function organiser() {
+      return signedIn() && myPhone() in ['+910000000000'];
+    }
+
+    match /tournaments/{t} {
+      function bidderTeam() {
+        return get(/databases/$(database)/documents/tournaments/$(t)/bidders/$(myPhone())).data.teamId;
+      }
+      function isBidder() {
+        return signedIn()
+          && exists(/databases/$(database)/documents/tournaments/$(t)/bidders/$(myPhone()));
+      }
+
+      // sales, captains, auction in progress, captains in the room, tournaments
+      allow read: if true;
+      allow write: if organiser();
+
+      match /teams/{id} {
+        allow read: if true;
+        allow write: if organiser();
+      }
+      match /players/{id} {
+        allow read: if true;
+        allow write: if organiser();
+        // A logged-in person registers themselves: only the record their own number points to
+        // (written in the same batch), with no team, no price, and only once.
+        allow create: if signedIn()
+          && getAfter(/databases/$(database)/documents/tournaments/$(t)/phones/$(myPhone())).data.playerId == id
+          && request.resource.data.id == id
+          && request.resource.data.teamId == ''
+          && request.resource.data.keys().hasOnly(['id', 'teamId', 'name', 'position', 'photo', 'jerseyNo', 'order'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40;
+      }
+
+      // Players' mobile numbers and teams' bidder numbers
+      match /private/{doc} {
+        allow read, write: if organiser();
+      }
+
+      // phones/{number} -> { playerId }, bidders/{number} -> { teamId }
+      match /phones/{phone} {
+        allow get: if organiser() || (signedIn() && myPhone() == phone);
+        allow list: if organiser();
+        allow write: if organiser();
+        // Self-registration: your own number, only if it is not registered yet (create, not
+        // update), pointing at the player record made in the same batch.
+        allow create: if signedIn() && myPhone() == phone
+          && request.resource.data.keys().hasOnly(['playerId'])
+          && existsAfter(/databases/$(database)/documents/tournaments/$(t)/players/$(request.resource.data.playerId))
+          && !exists(/databases/$(database)/documents/tournaments/$(t)/players/$(request.resource.data.playerId));
+      }
+      match /bidders/{phone} {
+        allow get: if organiser() || (signedIn() && myPhone() == phone);
+        allow write: if organiser();
+      }
+
+      // Players who joined a tournament: entries/{tournamentId}__{playerId}.
+      // A player can only add or remove themselves; the admin can remove anyone.
+      function myPlayerId() {
+        return get(/databases/$(database)/documents/tournaments/$(t)/phones/$(myPhone())).data.playerId;
+      }
+      function isPlayer() {
+        return signedIn()
+          && exists(/databases/$(database)/documents/tournaments/$(t)/phones/$(myPhone()));
+      }
+      match /entries/{id} {
+        allow read: if true;
+        allow create: if organiser() || (isPlayer()
+          && request.resource.data.keys().hasOnly(['tournamentId', 'playerId', 'at'])
+          && request.resource.data.playerId == myPlayerId()
+          && id == request.resource.data.tournamentId + '__' + request.resource.data.playerId
+          && request.resource.data.at == request.time);
+        allow delete: if organiser() || (isPlayer() && resource.data.playerId == myPlayerId());
+      }
+
+      // Captains in the auction room. Only a team's bidder number can enter, for that team.
+      match /members/{uid} {
+        allow read: if organiser() || (signedIn() && request.auth.uid == uid);
+        allow create: if signedIn() && request.auth.uid == uid && isBidder()
+          && request.resource.data.keys().hasOnly(['teamId', 'name', 'phone'])
+          && request.resource.data.phone == myPhone()
+          && request.resource.data.teamId == bidderTeam()
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 60;
+        allow delete: if organiser() || (signedIn() && request.auth.uid == uid);
+      }
+
+      // Bids, for the bidder's own team only. The organiser's screen checks the amount and the
+      // purse, adds valid bids to the auction, and deletes every bid.
+      match /bids/{id} {
+        allow create: if signedIn() && isBidder()
+          && request.resource.data.keys().hasOnly(['uid', 'teamId', 'playerId', 'amount', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.teamId == bidderTeam()
+          && request.resource.data.at == request.time
+          && request.resource.data.amount is int;
+        allow read, delete: if organiser();
+      }
+    }
+  }
+}
