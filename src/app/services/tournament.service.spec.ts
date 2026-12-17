@@ -20,11 +20,11 @@ function setup(files: { teams?: Team[]; players?: Player[] } = {}): TournamentSe
   const service = TestBed.inject(TournamentService);
   service.load();
   const http = TestBed.inject(HttpTestingController);
-  http.expectOne('data/tournament.json').flush(TOURNAMENT);
-  http.expectOne('data/teams.json').flush(files.teams ?? []);
-  http.expectOne('data/players.json').flush(files.players ?? []);
-  http.expectOne('data/matches.json').flush([]);
-  http.expectOne('data/rules.json').flush([]);
+  http.expectOne('/api/tournament').flush(TOURNAMENT);
+  http.expectOne('/api/teams').flush(files.teams ?? []);
+  http.expectOne('/api/players').flush(files.players ?? []);
+  http.expectOne('/api/matches').flush([]);
+  http.expectOne('/api/rules').flush([]);
   return service;
 }
 

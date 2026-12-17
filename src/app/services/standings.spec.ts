@@ -1,8 +1,8 @@
-import matches from '../../../public/data/matches.json';
-import players from '../../../public/data/players.json';
-import rules from '../../../public/data/rules.json';
-import teams from '../../../public/data/teams.json';
-import tournament from '../../../public/data/tournament.json';
+import matches from '../../../api/VolleyBall.Api/App_Data/matches.json';
+import players from '../../../api/VolleyBall.Api/App_Data/players.json';
+import rules from '../../../api/VolleyBall.Api/App_Data/rules.json';
+import teams from '../../../api/VolleyBall.Api/App_Data/teams.json';
+import tournament from '../../../api/VolleyBall.Api/App_Data/tournament.json';
 import { Match, Team, Tournament, TournamentData } from '../models/models';
 import { calculateStandings, findDataProblems, matchPoints } from './standings';
 
@@ -97,8 +97,8 @@ describe('calculateStandings', () => {
 describe('findDataProblems', () => {
   const data = { tournament, teams, players, matches, rules } as unknown as TournamentData;
 
-  // Runs on the real files in public/data, so "npm test" also checks your edits.
-  it('finds no mistakes in public/data', () => {
+  // Runs on the API's real files in api/VolleyBall.Api/App_Data, so "npm test" also checks your edits.
+  it('finds no mistakes in the API App_Data files', () => {
     expect(findDataProblems(data)).toEqual([]);
   });
 

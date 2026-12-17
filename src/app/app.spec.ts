@@ -13,7 +13,7 @@ describe('App', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const fixture = TestBed.createComponent(App);
     TestBed.inject(HttpTestingController)
-      .expectOne('data/teams.json')
+      .expectOne('/api/teams')
       .flush('', { status: 404, statusText: 'Not found' });
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('Try again');

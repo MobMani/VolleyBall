@@ -1,16 +1,28 @@
 # Volleyball tournament app
 
-Angular app with no database. All content comes from the JSON files in `public/data`.
+Angular app with an ASP.NET Core Web API and no database. The API (in `api/`) keeps the content in
+JSON files in `api/VolleyBall.Api/App_Data` and serves it to the app over HTTP. See
+[api/README.md](api/README.md) for how the API works.
 
 ## Run it
 
-Needs Node.js 22.22.3+, 24.15+ or 26+.
+Needs Node.js 22.22.3+, 24.15+ or 26+, and the .NET 10 SDK for the API.
+
+Start the API and the app in two terminals:
+
+```
+npm run api      # the API on http://localhost:5080
+```
 
 ```
 npm install
-npm start        # http://localhost:4200
-npm test         # checks the points logic and your JSON files
-npm run build    # output: dist/volley-app/browser
+npm start        # the app on http://localhost:4200; /api calls go to the API
+```
+
+```
+npm test                 # checks the points logic and your JSON files
+dotnet test api          # the API's tests, including the same checks
+npm run build            # output: dist/volley-app/browser
 ```
 
 ## Register teams and players, then hold the auction
@@ -89,13 +101,13 @@ Mobile numbers typed without a country code are taken as +91. Change `DEFAULT_CO
 
 ## Change the content
 
-| File in `public/data` | What it holds                                            |
-| --------------------- | -------------------------------------------------------- |
-| `tournament.json`     | Name, dates, `bestOf` (1, 3 or 5) and points per result  |
-| `teams.json`          | Teams, logo path, captain's player id                    |
-| `players.json`        | Players, team id ("" until sold), jersey no., photo path |
-| `matches.json`        | Fixtures and set scores                                  |
-| `rules.json`          | Text on the Rules page                                   |
+| File in `api/VolleyBall.Api/App_Data` | What it holds                                            |
+| ------------------------------------- | -------------------------------------------------------- |
+| `tournament.json`                     | Name, dates, `bestOf` (1, 3 or 5) and points per result  |
+| `teams.json`                          | Teams, logo path, captain's player id                    |
+| `players.json`                        | Players, team id ("" until sold), jersey no., photo path |
+| `matches.json`                        | Fixtures and set scores                                  |
+| `rules.json`                          | Text on the Rules page                                   |
 
 ### Enter a result
 
@@ -117,8 +129,11 @@ In `matches.json`, change `status` and add the sets. The winner and points table
 }
 ```
 
-`status` is `upcoming`, `live` or `completed`. Run `npm test` after editing: it reports unknown teams,
-duplicate ids and completed matches without a winner.
+`status` is `upcoming`, `live` or `completed`. Run `npm test` or `dotnet test api` after editing: they
+report unknown teams, duplicate ids and completed matches without a winner. The API also lists these
+as warnings when it starts.
+
+The API reads the files when it starts, so **restart the API after editing a file by hand**.
 
 ### Add photos and logos
 
@@ -137,18 +152,26 @@ The name also appears in `src/index.html` and `public/manifest.webmanifest`.
 
 ## Put it online
 
-Upload the contents of `dist/volley-app/browser` to any static host over HTTPS.
-For a subfolder such as GitHub Pages, build with the folder name:
+The app needs the API running somewhere, with its `App_Data` folder. See
+[api/README.md](api/README.md#deploy) for publishing the API.
+
+Upload the contents of `dist/volley-app/browser` to any static host over HTTPS. If the API is not on
+the same site under `/api`, set its full address in `src/app/api.config.ts` and add the app's address
+to `Cors:Origins` in `api/VolleyBall.Api/appsettings.json`. For a subfolder such as GitHub Pages,
+build with the folder name:
 
 ```
 npx ng build --base-href /your-repo-name/
 ```
 
-After a result changes, build and upload again.
+After a result changes, update `matches.json` on the server and restart the API. No new build is
+needed.
 
 ## Code map
 
-- `src/app/services/tournament.service.ts`: loads the data and every change to it
+- `api/`: the ASP.NET Core Web API and its JSON files (see `api/README.md`)
+- `src/app/api.config.ts`: the API's address
+- `src/app/services/tournament.service.ts`: loads the data from the API and every change to it
 - `src/app/services/cloud.ts`: everything that talks to Firebase
 - `src/app/services/room-host.ts`: the organiser's referee for the online room
 - `src/app/services/phone.ts`: mobile number format and default country code

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { forkJoin } from 'rxjs';
+import { API_URL } from '../api.config';
 import { Match, Player, Rule, Team, Tournament, TournamentData } from '../models/models';
 import { AuctionSettings, cannotBid, nextBid } from './auction-rules';
 import { Cloud } from './cloud';
@@ -23,7 +24,7 @@ export type NewPlayer = Pick<Player, 'name' | 'position' | 'photo' | 'jerseyNo'>
 export type NewTournament = Omit<TournamentEntry, 'id'>;
 
 /**
- * The only place that knows where the data comes from: the JSON files, plus what is entered in
+ * The only place that knows where the data comes from: the API's JSON files, plus what is entered in
  * the app. That is saved in Firebase when firebase.config.ts is filled in, else in this browser.
  */
 @Injectable({ providedIn: 'root' })
@@ -160,11 +161,11 @@ export class TournamentService {
       );
     }
     forkJoin({
-      tournament: this.http.get<Tournament>('data/tournament.json'),
-      teams: this.http.get<Team[]>('data/teams.json'),
-      players: this.http.get<Player[]>('data/players.json'),
-      matches: this.http.get<Match[]>('data/matches.json'),
-      rules: this.http.get<Rule[]>('data/rules.json'),
+      tournament: this.http.get<Tournament>(`${API_URL}/tournament`),
+      teams: this.http.get<Team[]>(`${API_URL}/teams`),
+      players: this.http.get<Player[]>(`${API_URL}/players`),
+      matches: this.http.get<Match[]>(`${API_URL}/matches`),
+      rules: this.http.get<Rule[]>(`${API_URL}/rules`),
     }).subscribe({
       next: (data) => {
         this.files.set(data);
@@ -411,13 +412,13 @@ export class TournamentService {
    */
   cannotDeleteTeam(teamId: string): string | null {
     if (!this.registered().teams.some((t) => t.id === teamId)) {
-      return 'This team comes from teams.json. Remove it from that file instead.';
+      return 'This team comes from teams.json in the API (App_Data folder). Remove it from that file instead.';
     }
     if (this.auction().lot?.bids.some((b) => b.teamId === teamId)) {
       return 'This team has bid on the player up for auction. Finish that player first.';
     }
     if (this.matches().some((m) => m.homeId === teamId || m.awayId === teamId)) {
-      return 'This team has matches. Remove them from matches.json first.';
+      return 'This team has matches. Remove them from matches.json in the API (App_Data folder) first.';
     }
     return null;
   }
@@ -445,7 +446,7 @@ export class TournamentService {
   cannotDeletePlayer(playerId: string): string | null {
     return this.registered().players.some((p) => p.id === playerId)
       ? null
-      : 'This player comes from players.json. Remove them from that file instead.';
+      : 'This player comes from players.json in the API (App_Data folder). Remove them from that file instead.';
   }
 
   /** Deletes a player, and their sale (the team gets the money back). Throws if not allowed. */

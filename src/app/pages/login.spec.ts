@@ -27,15 +27,14 @@ describe('Login: where it goes next', () => {
     const service = TestBed.inject(TournamentService);
     service.load();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('data/tournament.json').flush({
+    http.expectOne('/api/tournament').flush({
       name: 'T',
       startDate: '2026-01-01',
       endDate: '2026-01-02',
       bestOf: 5,
       points: { win: 3, decidingSetWin: 2, decidingSetLoss: 1, loss: 0 },
     });
-    for (const f of ['teams', 'players', 'matches', 'rules'])
-      http.expectOne(`data/${f}.json`).flush([]);
+    for (const f of ['teams', 'players', 'matches', 'rules']) http.expectOne(`/api/${f}`).flush([]);
     service.addPlayer({ name: 'Arjun', position: 'Setter', photo: '' }, '+919876543210');
   });
   afterEach(() => sessionStorage.clear());
