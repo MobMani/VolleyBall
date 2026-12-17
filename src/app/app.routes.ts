@@ -41,6 +41,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/matches').then((m) => m.Matches),
   },
   {
+    path: 'matches/new',
+    title: 'Add match',
+    canActivate: [organiserOnly],
+    loadComponent: () => import('./pages/match-form').then((m) => m.MatchForm),
+  },
+  {
+    path: 'matches/:id/edit',
+    title: 'Edit match',
+    canActivate: [organiserOnly],
+    loadComponent: () => import('./pages/match-form').then((m) => m.MatchForm),
+  },
+  {
     path: 'matches/:id',
     title: 'Match details',
     loadComponent: () => import('./pages/match-detail').then((m) => m.MatchDetail),

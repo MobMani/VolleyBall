@@ -40,7 +40,25 @@ The app starts with no teams, players or matches.
 
 **Matches > New tournament**: name, start date, optional end date, and **League** or
 **Knockout**. Tournaments starting today or later are listed in the **Upcoming** tab of the
-Matches page. Fixtures are not created from them yet; matches still come from `matches.json`.
+Matches page.
+
+## Matches and results
+
+The organiser adds fixtures with **Matches > Add match** (teams, date and time, venue) and changes
+them with **Edit** on the match page. Everyone else can only look.
+
+On the match page, the organiser keeps the score:
+
+- **Start match**, then tap **+1** for the team that won each rally. Every tap is saved at once,
+  so everyone following the match sees the score change. **−1** takes back a mistake.
+- When a set is won (25 points, 15 in the deciding set, with a 2-point lead), tap
+  **Start set 2** and so on. Once a team has won the match, tap **Finish match**.
+- **Enter the result** (or **Correct scores**) types in all the set scores at once, e.g. after the
+  match, and changes the status.
+
+The points table follows the finished matches by itself. The API refuses scores that cannot
+happen, such as 30-20, a set after the match was won, or a finished match without a winner, and the
+app explains why before saving. A team with matches cannot be deleted until its matches are.
 
 ## Who can do what
 
@@ -48,7 +66,7 @@ Everyone logs in with their mobile number and a 6-digit code sent by SMS. The AP
 do what, so nobody can get round it from their own phone.
 
 - The **organiser** (a number in `Auth:Admins` in `api/VolleyBall.Api/appsettings.json`)
-  registers, deletes, creates tournaments and runs the auction.
+  registers, deletes, creates tournaments, adds matches, keeps the scores and runs the auction.
 - Each team's **bidder** (the number the organiser sets for the team) enters the
   **auction room** on their phone and bids for that team.
 - **Players** log in with the number they registered with and join tournaments. Someone who is
@@ -79,21 +97,23 @@ most players are elsewhere.
 
 | File in `api/VolleyBall.Api/App_Data` | What it holds                                            |
 | ------------------------------------- | -------------------------------------------------------- |
-| `tournament.json`                     | Name, dates, `bestOf` (1, 3 or 5) and points per result  |
+| `tournament.json`                     | Name, dates, `bestOf` (1, 3 or 5), points, set points    |
 | `teams.json`                          | Teams, logo path, captain's player id                    |
 | `players.json`                        | Players, team id ("" until sold), jersey no., photo path |
-| `matches.json`                        | Fixtures and set scores                                  |
+| `matches.json`                        | Fixtures and set scores (entered in the app)             |
 | `rules.json`                          | Text on the Rules page                                   |
 | `tournaments.json`, `entries.json`    | Tournaments created in the app, and who joined each one  |
 | `auction.json`                        | Auction rules, the player up now, bids, who is in room   |
 | `private.json`                        | Mobile numbers of players and team bidders. Keep private |
 | `uploads/`                            | Photos and logos picked in the app                       |
 
-Teams, players, tournaments and the auction are entered in the app; the API writes these files.
+Teams, players, tournaments, matches, results and the auction are entered in the app; the API
+writes these files.
 
-### Enter a result
+### Edit a result by hand
 
-In `matches.json`, change `status` and add the sets. The winner and points table update by themselves.
+Results are normally entered in the app (see [Matches and results](#matches-and-results)). To
+change `matches.json` by hand, set `status` and the sets:
 
 ```json
 {
@@ -130,6 +150,10 @@ A missing file shows a default picture.
 Set `"bestOf": 3` in `tournament.json`, adjust `points` if needed, and update the text in `rules.json`.
 Also change the existing results in `matches.json`, because they are best of 5.
 
+Sets go to 25 points, and the deciding set (the 3rd of 3 or the 5th of 5) to 15. For other
+numbers, e.g. 21 and 11, add `"setPoints": 21, "decidingSetPoints": 11` to `tournament.json` and
+restart the API.
+
 ### Rename the app
 
 The name also appears in `src/index.html` and `public/manifest.webmanifest`.
@@ -148,8 +172,7 @@ build with the folder name:
 npx ng build --base-href /your-repo-name/
 ```
 
-After a result changes, update `matches.json` on the server and restart the API. No new build is
-needed.
+Results are entered in the app, so no new build or restart is needed when a match is played.
 
 ## Code map
 
@@ -164,5 +187,6 @@ needed.
 - `src/app/services/auction-rules.ts`: purse, next bid, who may bid (for the buttons; the API
   checks the same rules)
 - `src/app/services/standings.ts`: points table and data checks
+- `src/app/services/set-rules.ts`: when a set and a match are over (the API checks the same rules)
 - `src/app/pages`: one file per screen
-- `src/app/shared`: reusable cards, header and picture
+- `src/app/shared`: reusable cards, header, picture and the score editor

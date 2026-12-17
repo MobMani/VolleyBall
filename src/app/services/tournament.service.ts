@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from '../api.config';
-import { Match, Player, Rule, Team, Tournament } from '../models/models';
+import { Match, MatchStatus, Player, Rule, SetScore, Team, Tournament } from '../models/models';
 import { toApiError } from './api';
 import { AuctionSettings, AuctionState, DEFAULT_SETTINGS, Lot } from './auction-rules';
 import { Cloud } from './cloud';
@@ -391,9 +391,30 @@ export class TournamentService {
       return 'This team has bid on the player up for auction. Finish that player first.';
     }
     if (this.matches().some((m) => m.homeId === teamId || m.awayId === teamId)) {
-      return 'This team has matches. Remove them from matches.json first.';
+      return 'This team has matches. Delete its matches first.';
     }
     return null;
+  }
+
+  // ---- Matches (organiser only) ----
+
+  /** Adds a fixture and returns its id. */
+  async addMatch(details: MatchDetails): Promise<string> {
+    return (await this.send<Match>('POST', 'matches', details, ['matches'])).id;
+  }
+
+  /** Changes the teams, time or venue. The score stays. */
+  async updateMatch(id: string, details: MatchDetails): Promise<void> {
+    await this.send('PUT', `matches/${enc(id)}`, details, ['matches']);
+  }
+
+  /** Saves the status and set scores. The API refuses a score that cannot happen. */
+  async setScore(id: string, status: MatchStatus, sets: SetScore[]): Promise<void> {
+    await this.send('PUT', `matches/${enc(id)}/score`, { status, sets }, ['matches']);
+  }
+
+  async deleteMatch(id: string): Promise<void> {
+    await this.send('DELETE', `matches/${enc(id)}`, null, ['matches']);
   }
 
   /** Deletes a team. Its players go back to the auction pool. Throws if it cannot be deleted. */
@@ -446,4 +467,12 @@ function enc(id: string): string {
 export function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** What the organiser fills in for a fixture. dateTime is local time, "2026-12-20T16:00". */
+export interface MatchDetails {
+  homeId: string;
+  awayId: string;
+  dateTime: string;
+  venue: string;
 }
