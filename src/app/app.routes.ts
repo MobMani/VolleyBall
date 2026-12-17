@@ -33,7 +33,26 @@ const canRegisterPlayer: CanActivateFn = () => {
   );
 };
 
-export const routes: Routes = [
+/** Every page needs a login. Not logged in: the login page, which comes back here after. */
+const loggedIn: CanActivateFn = (_route, state) => {
+  const router = inject(Router);
+  return toObservable(inject(Cloud).user).pipe(
+    filter((u) => u !== undefined), // wait until it is known who is logged in
+    take(1),
+    map((u) =>
+      u
+        ? true
+        : router.createUrlTree(['/login'], {
+            queryParams: state.url && state.url !== '/' ? { next: state.url } : {},
+          }),
+    ),
+  );
+};
+
+/** Pages anyone may open without logging in. */
+const OPEN_PATHS = new Set(['login', 'organiser', 'players/new', '**']);
+
+const allRoutes: Routes = [
   { path: '', title: 'Home', loadComponent: () => import('./pages/home').then((m) => m.Home) },
   {
     path: 'matches',
@@ -119,3 +138,7 @@ export const routes: Routes = [
   },
   { path: '**', redirectTo: '' },
 ];
+
+export const routes: Routes = allRoutes.map((r) =>
+  OPEN_PATHS.has(r.path ?? '') ? r : { ...r, canActivate: [loggedIn, ...(r.canActivate ?? [])] },
+);

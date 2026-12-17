@@ -17,19 +17,14 @@ describe('Log in through the API', () => {
   });
   afterEach(() => sessionStorage.clear());
 
-  it('sends the code, then swaps the right code for a token kept in this tab', async () => {
+  it('logs in with the number alone and keeps the token in this tab', async () => {
     const cloud = TestBed.inject(Cloud);
     expect(cloud.user()).toBeNull();
 
-    const sent = cloud.sendCode('+910000000000');
-    const code = await answer('POST', 'auth/code');
-    expect(code.request.body).toEqual({ phone: '+910000000000' });
-    await sent;
-
-    const done = cloud.confirmCode('123456');
+    const done = cloud.login('+910000000000');
     const user = { phone: '+910000000000', organiser: true, playerId: null, bidderTeamId: null };
     const login = await answer('POST', 'auth/login', { token: 'abc', user });
-    expect(login.request.body).toEqual({ phone: '+910000000000', code: '123456' });
+    expect(login.request.body).toEqual({ phone: '+910000000000' });
     await done;
     expect(readToken()).toBe('abc');
     expect(cloud.organiser()).toBe(true);
@@ -39,14 +34,11 @@ describe('Log in through the API', () => {
     expect(cloud.user()).toBeNull();
   });
 
-  it("shows the API's message for a wrong code", async () => {
+  it("shows the API's message when it refuses the login", async () => {
     const cloud = TestBed.inject(Cloud);
-    const sent = cloud.sendCode('+919876543210');
-    await answer('POST', 'auth/code');
-    await sent;
-    const done = cloud.confirmCode('000000');
-    const failed = expect(done).rejects.toThrow('That code is not right. Check the SMS.');
-    await answer('POST', 'auth/login', { title: 'That code is not right. Check the SMS.' }, 400);
+    const done = cloud.login('+919876543210');
+    const failed = expect(done).rejects.toThrow('Enter a 10-digit mobile number.');
+    await answer('POST', 'auth/login', { title: 'Enter a 10-digit mobile number.' }, 400);
     await failed;
     expect(readToken()).toBeNull();
   });

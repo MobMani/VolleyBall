@@ -33,7 +33,6 @@ export class Cloud {
   readonly user = signal<CloudUser | null | undefined>(readToken() ? undefined : null);
   readonly organiser = computed(() => !!this.user()?.organiser);
   private started = false;
-  private codePhone = '';
 
   /** Finds out who is logged in, from the token saved in this tab. */
   start(): void {
@@ -68,24 +67,13 @@ export class Cloud {
     }
   }
 
-  /** Sends the SMS code. */
-  async sendCode(phone: string): Promise<void> {
-    try {
-      await firstValueFrom(this.http.post(`${API_URL}/auth/code`, { phone }));
-      this.codePhone = phone;
-    } catch (e) {
-      throw toApiError(e, 'Could not send the code. Try again in a minute.');
-    }
-  }
-
-  async confirmCode(code: string): Promise<void> {
-    if (!this.codePhone) throw new Error('Send the code first');
+  /** Logs in with the mobile number alone: the API needs no SMS code. */
+  async login(phone: string): Promise<void> {
     try {
       const res = await firstValueFrom(
-        this.http.post<LoginResponse>(`${API_URL}/auth/login`, { phone: this.codePhone, code }),
+        this.http.post<LoginResponse>(`${API_URL}/auth/login`, { phone }),
       );
       writeToken(res.token);
-      this.codePhone = '';
       this.user.set(res.user);
     } catch (e) {
       throw toApiError(e, 'Could not log in. Try again.');

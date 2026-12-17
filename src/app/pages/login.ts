@@ -14,7 +14,7 @@ import { TournamentService } from '../services/tournament.service';
 import { nextPage } from '../shared/next-page';
 import { PageHeader } from '../shared/page-header';
 
-/** Log in with a mobile number and a one-time code sent by SMS. Used by everyone. */
+/** Log in with a mobile number and the 4-digit number shown on screen. Used by everyone. */
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule, RouterLink, PageHeader],
@@ -53,7 +53,7 @@ import { PageHeader } from '../shared/page-header';
         </div>
       } @else if (cloud.user() === undefined) {
         <p role="status">Loading…</p>
-      } @else if (step() === 'phone') {
+      } @else {
         <form class="card form" [formGroup]="phoneForm" (ngSubmit)="send()" novalidate>
           <label class="field">
             <span>Mobile number</span>
@@ -100,33 +100,7 @@ import { PageHeader } from '../shared/page-header';
             }
           </div>
           <button id="send-code" class="primary" type="submit" [disabled]="busy()">
-            {{ busy() ? 'Sending code…' : 'Login' }}
-          </button>
-        </form>
-      } @else {
-        <form class="card form" [formGroup]="codeForm" (ngSubmit)="confirm()" novalidate>
-          <p>
-            We sent a 6-digit code to <strong>{{ format(phone()) }}</strong>.
-          </p>
-          <label class="field">
-            <span>Code</span>
-            <input
-              formControlName="code"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="6"
-              [attr.aria-invalid]="!!codeError()"
-              aria-describedby="code-error"
-            />
-            @if (codeError()) {
-              <span class="error" id="code-error">{{ codeError() }}</span>
-            }
-          </label>
-          <button class="primary" type="submit" [disabled]="busy()">
-            {{ busy() ? 'Checking…' : 'Log in' }}
-          </button>
-          <button type="button" class="secondary" (click)="step.set('phone')">
-            Change number or send again
+            {{ busy() ? 'Logging in…' : 'Login' }}
           </button>
         </form>
       }
@@ -184,11 +158,8 @@ export class Login {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly format = formatPhone;
-  protected readonly step = signal<'phone' | 'code'>('phone');
-  protected readonly phone = signal('');
   protected readonly busy = signal(false);
   protected readonly phoneError = signal('');
-  protected readonly codeError = signal('');
   protected readonly bidderTeam = signal<string | null>(null);
   protected readonly playerName = signal<string | null>(null);
   protected readonly looked = signal(false);
@@ -205,9 +176,6 @@ export class Login {
     this.checkCode.set(randomCode());
     this.phoneForm.controls.check.setValue('');
   }
-  protected readonly codeForm = this.fb.group({
-    code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
-  });
 
   constructor() {
     this.cloud.start();
@@ -242,7 +210,6 @@ export class Login {
   /** Logs out and shows the login form again. */
   protected async logOut(): Promise<void> {
     await this.cloud.signOut().catch(console.error);
-    this.step.set('phone');
     this.phoneForm.reset();
     this.newCheck();
   }
@@ -265,33 +232,12 @@ export class Login {
     this.newCheck();
     this.busy.set(true);
     try {
-      await this.cloud.sendCode(phone);
-      this.phone.set(phone);
-      this.codeForm.reset();
-      this.codeError.set('');
-      this.step.set('code');
-    } catch (e) {
-      console.error(e);
-      this.phoneError.set(messageFor(e, 'Could not send the code. Try again in a minute.'));
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected async confirm(): Promise<void> {
-    if (this.codeForm.invalid) {
-      this.codeError.set('Enter the 6-digit code from the SMS.');
-      return;
-    }
-    this.busy.set(true);
-    try {
-      await this.cloud.confirmCode(this.codeForm.controls.code.value);
-      this.step.set('phone');
+      await this.cloud.login(phone);
       this.phoneForm.reset();
       await this.goAfterLogin();
     } catch (e) {
       console.error(e);
-      this.codeError.set(messageFor(e, 'Could not log in. Try again.'));
+      this.phoneError.set(messageFor(e, 'Could not log in. Try again.'));
     } finally {
       this.busy.set(false);
     }

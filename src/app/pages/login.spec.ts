@@ -30,7 +30,7 @@ describe('Login: where it goes next', () => {
   });
   afterEach(() => sessionStorage.clear());
 
-  /** Types the number and the 4 digits shown, sends the code, then types the SMS code. */
+  /** Types the number and the 4 digits shown, then presses Login. */
   async function logIn(number: string, me: Partial<CloudUser>): Promise<string> {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/login');
@@ -45,11 +45,6 @@ describe('Login: where it goes next', () => {
     type(inputs[0], number);
     type(inputs[1], el.querySelector('.check-code')!.textContent!.trim());
     el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await answer('POST', 'auth/code');
-    await fixture.whenStable();
-
-    type(el.querySelector('input')!, '123456');
-    el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     const user = {
       phone: '+91' + number,
       organiser: false,
@@ -57,7 +52,8 @@ describe('Login: where it goes next', () => {
       bidderTeamId: null,
       ...me,
     };
-    await answer('POST', 'auth/login', { token: 't', user });
+    const login = await answer('POST', 'auth/login', { token: 't', user });
+    expect(login.request.body).toEqual({ phone: '+91' + number });
     // Before sending someone to register, the page asks the API again who they are.
     if (!user.organiser) await answer('GET', 'auth/me', user);
     await settle();
