@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Match } from '../models/models';
-import { setsWon } from '../services/standings';
+import { finishedSetsWon } from '../services/set-rules';
 import { TournamentService } from '../services/tournament.service';
 import { Picture } from './picture';
 
@@ -84,7 +84,7 @@ export class MatchCard {
   );
   protected readonly sides = computed(() => {
     const m = this.match();
-    const score = setsWon(m.sets);
+    const score = finishedSetsWon(m.sets, this.service.tournament());
     const done = m.status === 'completed';
     return [
       {

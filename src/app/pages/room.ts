@@ -1,16 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
   signal,
-  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { cannotBid, nextBid, purseLeft } from '../services/auction-rules';
-import { Cloud, Member } from '../services/cloud';
+import { Cloud } from '../services/cloud';
 import { formatPhone } from '../services/phone';
 import { TournamentService } from '../services/tournament.service';
 import { PageHeader } from '../shared/page-header';
@@ -26,15 +24,7 @@ import { Picture } from '../shared/picture';
   template: `
     <app-page-header heading="Auction room" [sub]="sub()" />
     <main>
-      @if (!service.online) {
-        <div class="card empty">
-          <p>
-            The online room is not set up yet, so captains cannot join from their phones. Until
-            then, run the auction on one screen.
-          </p>
-          <a class="add" routerLink="/auction">Open the auction</a>
-        </div>
-      } @else if (cloud.organiser()) {
+      @if (cloud.organiser()) {
         <div class="card empty">
           <p>You are the organiser. Run the auction from the auction screen.</p>
           <a class="add" routerLink="/auction">Open the auction</a>
@@ -44,7 +34,7 @@ import { Picture } from '../shared/picture';
           <p>Team captains: log in with your mobile number to enter the room.</p>
           <a class="add" routerLink="/login">Log in</a>
         </div>
-      } @else if (cloud.user() === undefined || bidderTeam() === undefined) {
+      } @else if (cloud.user() === undefined) {
         <p role="status">Loading…</p>
       } @else if (!bidderTeam()) {
         <div class="card empty">
@@ -53,8 +43,6 @@ import { Picture } from '../shared/picture';
             your team.
           </p>
         </div>
-      } @else if (member() === undefined) {
-        <p role="status">Loading…</p>
       } @else if (!member()) {
         <div class="card empty">
           <p>
@@ -281,15 +269,18 @@ export class Room {
   protected readonly service = inject(TournamentService);
   protected readonly cloud = inject(Cloud);
 
-  /** The team this number may bid for: undefined while checking, null for none. */
-  protected readonly bidderTeam = signal<string | null | undefined>(undefined);
-  /** This phone in the room: undefined while loading, null when not in it. */
-  protected readonly member = signal<Member | null | undefined>(undefined);
+  /** The team this number may bid for, or null for none. */
+  protected readonly bidderTeam = computed(() => this.cloud.user()?.bidderTeamId ?? null);
+  /** This phone in the room, or null when not in it. */
+  protected readonly member = computed(() => {
+    const teamId = this.bidderTeam();
+    return teamId ? (this.service.joined()[teamId] ?? null) : null;
+  });
   protected readonly joining = signal(false);
   protected readonly joinError = signal('');
   protected readonly bidError = signal('');
-  /** Number of bids on the lot when this phone sent its bid. */
-  private readonly sentAt = signal<{ playerId: string; bids: number } | null>(null);
+  /** True while a bid is on its way to the server. */
+  protected readonly sending = signal(false);
 
   protected readonly phone = computed(() => formatPhone(this.cloud.user()?.phone ?? ''));
   protected readonly settings = computed(() => this.service.auction().settings);
@@ -318,14 +309,8 @@ export class Room {
     const t = this.myTeam();
     return lot && t ? cannotBid(t.id, lot, this.service.players(), this.settings()) : null;
   });
-  /** True from tapping Bid until the organiser's screen has dealt with the bid. */
-  protected readonly sending = computed(() => {
-    const sent = this.sentAt();
-    const lot = this.lot();
-    return !!sent && !!lot && sent.playerId === lot.playerId && sent.bids === lot.bids.length;
-  });
   protected readonly inRoom = computed(() =>
-    Object.entries(this.service.joined()).map(([uid, c]) => ({ uid, ...c })),
+    Object.values(this.service.joined()).map((c) => ({ uid: c.teamId, ...c })),
   );
   protected readonly sub = computed(() => {
     const n = this.inRoom().length;
@@ -333,78 +318,44 @@ export class Room {
   });
 
   constructor() {
-    if (!this.service.online) return;
     this.cloud.start();
-    let stop: Promise<() => void> | undefined;
-    let watching = '';
-    // For a logged-in captain: find their team, and follow whether they are in the room.
+    // A message about the last bid is out of date once the next player is up.
+    const upNow = computed(() => this.lot()?.playerId); // changes only with the player, not each bid
     effect(() => {
-      const user = this.cloud.user();
-      untracked(() => {
-        const uid = user && !user.organiser ? user.uid : '';
-        if (uid === watching) return;
-        stop?.then((s) => s());
-        stop = undefined;
-        watching = uid;
-        this.bidderTeam.set(undefined);
-        this.member.set(undefined);
-        if (!user || !uid) return;
-        this.cloud.bidderTeamFor(user.phone).then((t) => this.bidderTeam.set(t));
-        stop = this.cloud.watchMembership(uid, (m) => this.member.set(m));
-      });
-    });
-    inject(DestroyRef).onDestroy(() => stop?.then((s) => s()));
-
-    // A bid that was dropped (someone else bid first) frees the button after a few seconds.
-    effect((onCleanup) => {
-      if (!this.sending()) return;
-      const timer = setTimeout(() => {
-        this.sentAt.set(null);
-        this.bidError.set('Your bid was not taken. Someone may have bid first. Try again.');
-      }, 6000);
-      onCleanup(() => clearTimeout(timer));
+      upNow();
+      this.bidError.set('');
     });
   }
 
   protected async enter(): Promise<void> {
-    const user = this.cloud.user();
-    const teamId = this.bidderTeam();
-    if (!user || !teamId) return;
     this.joining.set(true);
     this.joinError.set('');
     try {
-      // Show the captain by their player name if they registered as a player.
-      const playerId = await this.cloud.playerIdFor(user.phone);
-      const name =
-        this.service.players().find((p) => p.id === playerId)?.name ??
-        `${this.service.team(teamId)?.shortName ?? 'Team'} captain`;
-      await this.cloud.joinRoom({ uid: user.uid, teamId, name, phone: user.phone });
+      await this.service.enterRoom();
     } catch (e) {
       console.error(e);
-      this.joinError.set('Could not enter the room. Check the internet connection.');
+      this.joinError.set((e as Error).message || 'Could not enter the room.');
     } finally {
       this.joining.set(false);
     }
   }
 
+  /** Bids the amount shown. If someone bid first, the server refuses it and says so. */
   protected async bid(): Promise<void> {
     const lot = this.lot();
-    const team = this.myTeam();
-    const uid = this.cloud.user()?.uid;
-    if (!lot || !team || !uid || this.reason()) return;
+    if (!lot || !this.myTeam() || this.reason() || this.sending()) return;
     this.bidError.set('');
-    this.sentAt.set({ playerId: lot.playerId, bids: lot.bids.length });
+    this.sending.set(true);
     try {
-      await this.cloud.sendBid(uid, team.id, lot.playerId, nextBid(lot, this.settings()));
+      await this.service.bid(lot.playerId, nextBid(lot, this.settings()));
     } catch (e) {
-      console.error(e);
-      this.sentAt.set(null);
-      this.bidError.set('Could not send the bid. Check the internet connection.');
+      this.bidError.set((e as Error).message || 'Could not send the bid.');
+    } finally {
+      this.sending.set(false);
     }
   }
 
   protected async leave(): Promise<void> {
-    const uid = this.cloud.user()?.uid;
-    if (uid) await this.cloud.removeMember(uid).catch(console.error);
+    await this.service.leaveRoom().catch(console.error);
   }
 }

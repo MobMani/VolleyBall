@@ -205,10 +205,10 @@ export class TeamDetail {
     return n + (teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
   });
 
-  protected deleteTeam(id: string): void {
+  protected async deleteTeam(id: string): Promise<void> {
     try {
-      this.service.deleteTeam(id);
-      this.router.navigate(['/teams']);
+      await this.service.deleteTeam(id);
+      await this.router.navigate(['/teams']);
     } catch (e) {
       this.deleteError.set(e instanceof Error ? e.message : 'Could not delete the team.');
     }

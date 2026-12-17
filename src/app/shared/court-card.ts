@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Match } from '../models/models';
-import { setsWon } from '../services/standings';
+import { finishedSetsWon } from '../services/set-rules';
 import { TournamentService } from '../services/tournament.service';
 import { Picture } from './picture';
 
@@ -103,7 +103,7 @@ export class CourtCard {
   protected readonly middle = computed(() => {
     const m = this.match();
     if (m.status === 'upcoming') return 'VS';
-    const score = setsWon(m.sets);
+    const score = finishedSetsWon(m.sets, this.service.tournament());
     return `${score.home} : ${score.away}`;
   });
 }

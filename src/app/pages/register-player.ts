@@ -267,17 +267,23 @@ export class RegisterPlayer {
         await this.router.navigateByUrl(nextPage(this.route));
       } catch (e) {
         console.error(e);
-        this.saveError.set('Could not register. Check the internet connection and try again.');
+        this.saveError.set(
+          e instanceof Error ? e.message : 'Could not register. Check the internet and try again.',
+        );
       } finally {
         this.busy.set(false);
       }
       return;
     }
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
-      this.service.addPlayer(player, normalisePhone(mobile)!);
-    } catch {
-      this.saveError.set('Could not save the player. The browser storage may be full.');
+      await this.service.addPlayer(player, normalisePhone(mobile)!);
+    } catch (e) {
+      this.saveError.set(e instanceof Error ? e.message : 'Could not save the player.');
       return;
+    } finally {
+      this.busy.set(false);
     }
     // Ready for the next player.
     this.saved.set(name);

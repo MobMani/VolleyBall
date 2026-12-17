@@ -14,19 +14,13 @@ import { TournamentService } from '../services/tournament.service';
 import { nextPage } from '../shared/next-page';
 import { PageHeader } from '../shared/page-header';
 
-/** Log in with a mobile number and a one-time code sent by SMS. Used by everyone. */
+/** Log in with a mobile number and the 4-digit number shown on screen. Used by everyone. */
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule, RouterLink, PageHeader],
   template: `
     <app-page-header heading="Log in" sub="With your mobile number" back="/" />
     <main>
-      @if (!service.online) {
-        <p class="card notice" role="note">
-          SMS codes are not switched on yet (they need the online setup), so for now Login only
-          remembers the number on this device.
-        </p>
-      }
       @if (cloud.user(); as u) {
         <div class="card empty">
           <p>
@@ -59,7 +53,7 @@ import { PageHeader } from '../shared/page-header';
         </div>
       } @else if (cloud.user() === undefined) {
         <p role="status">Loading…</p>
-      } @else if (step() === 'phone') {
+      } @else {
         <form class="card form" [formGroup]="phoneForm" (ngSubmit)="send()" novalidate>
           <label class="field">
             <span>Mobile number</span>
@@ -105,35 +99,8 @@ import { PageHeader } from '../shared/page-header';
               <span class="error" id="check-error">{{ checkError() }}</span>
             }
           </div>
-          <!-- Firebase attaches its invisible robot check to this button. -->
           <button id="send-code" class="primary" type="submit" [disabled]="busy()">
-            {{ busy() ? 'Sending code…' : 'Login' }}
-          </button>
-        </form>
-      } @else {
-        <form class="card form" [formGroup]="codeForm" (ngSubmit)="confirm()" novalidate>
-          <p>
-            We sent a 6-digit code to <strong>{{ format(phone()) }}</strong>.
-          </p>
-          <label class="field">
-            <span>Code</span>
-            <input
-              formControlName="code"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="6"
-              [attr.aria-invalid]="!!codeError()"
-              aria-describedby="code-error"
-            />
-            @if (codeError()) {
-              <span class="error" id="code-error">{{ codeError() }}</span>
-            }
-          </label>
-          <button class="primary" type="submit" [disabled]="busy()">
-            {{ busy() ? 'Checking…' : 'Log in' }}
-          </button>
-          <button type="button" class="secondary" (click)="step.set('phone')">
-            Change number or send again
+            {{ busy() ? 'Logging in…' : 'Login' }}
           </button>
         </form>
       }
@@ -191,11 +158,8 @@ export class Login {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly format = formatPhone;
-  protected readonly step = signal<'phone' | 'code'>('phone');
-  protected readonly phone = signal('');
   protected readonly busy = signal(false);
   protected readonly phoneError = signal('');
-  protected readonly codeError = signal('');
   protected readonly bidderTeam = signal<string | null>(null);
   protected readonly playerName = signal<string | null>(null);
   protected readonly looked = signal(false);
@@ -204,7 +168,7 @@ export class Login {
     phone: ['', Validators.required],
     check: [''],
   });
-  /** On-screen check against accidental taps. Not a security measure: Firebase does that. */
+  /** On-screen check against accidental taps. Not a security measure: the API does that. */
   protected readonly checkCode = signal(randomCode());
   protected readonly checkError = signal('');
 
@@ -212,33 +176,17 @@ export class Login {
     this.checkCode.set(randomCode());
     this.phoneForm.controls.check.setValue('');
   }
-  protected readonly codeForm = this.fb.group({
-    code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
-  });
 
   constructor() {
     this.cloud.start();
-    // After logging in, find out whether this number is a team's bidder or a player.
+    // After logging in, show whether this number is a team's bidder or a player.
     effect(() => {
       const u = this.cloud.user();
-      untracked(async () => {
-        this.looked.set(false);
-        this.bidderTeam.set(null);
-        this.playerName.set(null);
-        if (!u || u.organiser) return;
-        if (!this.cloud.enabled) {
-          // Offline: look the number up in this browser's players.
-          this.playerName.set(this.service.playerWithMobile(u.phone)?.name ?? null);
-          this.looked.set(true);
-          return;
-        }
-        const [teamId, playerId] = await Promise.all([
-          this.cloud.bidderTeamFor(u.phone),
-          this.cloud.playerIdFor(u.phone),
-        ]);
-        this.bidderTeam.set(teamId);
-        this.playerName.set(this.service.players().find((p) => p.id === playerId)?.name ?? null);
-        this.looked.set(true);
+      const players = this.service.players();
+      untracked(() => {
+        this.bidderTeam.set(u?.bidderTeamId ?? null);
+        this.playerName.set(players.find((p) => p.id === u?.playerId)?.name ?? null);
+        this.looked.set(!!u && !u.organiser);
       });
     });
   }
@@ -262,7 +210,6 @@ export class Login {
   /** Logs out and shows the login form again. */
   protected async logOut(): Promise<void> {
     await this.cloud.signOut().catch(console.error);
-    this.step.set('phone');
     this.phoneForm.reset();
     this.newCheck();
   }
@@ -283,42 +230,14 @@ export class Login {
     if (!phone || !checkOk) return;
     // Each number is used once.
     this.newCheck();
-    if (!this.service.online) {
-      // Offline there is no SMS yet: remember the number on this device and go home.
-      this.cloud.loginOffline(phone);
-      this.phoneForm.reset();
-      await this.goAfterLogin();
-      return;
-    }
     this.busy.set(true);
     try {
-      await this.cloud.sendCode(phone, 'send-code');
-      this.phone.set(phone);
-      this.codeForm.reset();
-      this.codeError.set('');
-      this.step.set('code');
-    } catch (e) {
-      console.error(e);
-      this.phoneError.set(messageFor(e, 'Could not send the code. Try again in a minute.'));
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected async confirm(): Promise<void> {
-    if (this.codeForm.invalid) {
-      this.codeError.set('Enter the 6-digit code from the SMS.');
-      return;
-    }
-    this.busy.set(true);
-    try {
-      await this.cloud.confirmCode(this.codeForm.controls.code.value);
-      this.step.set('phone');
+      await this.cloud.login(phone);
       this.phoneForm.reset();
       await this.goAfterLogin();
     } catch (e) {
       console.error(e);
-      this.codeError.set(messageFor(e, 'Could not log in. Try again.'));
+      this.phoneError.set(messageFor(e, 'Could not log in. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -330,15 +249,7 @@ function randomCode(): string {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
 }
 
-/** Plain words for the Firebase errors people actually hit. */
+/** The API's message (e.g. "That code is not right"), or the fallback. */
 function messageFor(e: unknown, fallback: string): string {
-  const code = (e as { code?: string }).code ?? '';
-  if (code.includes('invalid-verification-code')) return 'That code is not right. Check the SMS.';
-  if (code.includes('code-expired')) return 'That code has expired. Send a new one.';
-  if (code.includes('invalid-phone-number')) return 'That mobile number is not valid.';
-  if (code.includes('too-many-requests') || code.includes('quota-exceeded')) {
-    return 'Too many tries. Wait a while and try again.';
-  }
-  if (code.includes('network')) return 'No internet connection.';
-  return fallback;
+  return e instanceof Error && e.message ? e.message : fallback;
 }

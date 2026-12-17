@@ -15,6 +15,10 @@ export interface Tournament {
   endDate: string;
   bestOf: 1 | 3 | 5;
   points: PointsConfig;
+  /** Points to win a set. Missing: 25. */
+  setPoints?: number;
+  /** Points to win the deciding set (the 3rd of 3, the 5th of 5). Missing: 15. */
+  decidingSetPoints?: number;
 }
 
 export interface Team {

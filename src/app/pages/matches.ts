@@ -13,6 +13,7 @@ type Filter = 'All' | 'Upcoming' | 'Results';
   template: `
     <app-page-header heading="Matches" sub="Scores show sets won">
       @if (service.canEdit()) {
+        <a class="add" routerLink="/matches/new">Add match</a>
         <a class="add" routerLink="/tournaments/new">New tournament</a>
       }
     </app-page-header>

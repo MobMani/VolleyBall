@@ -1,20 +1,32 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { setWinners } from '../services/set-rules';
 import { matchPoints, rallyTotals, setsWon } from '../services/standings';
 import { TournamentService } from '../services/tournament.service';
 import { CourtCard } from '../shared/court-card';
+import { DeleteButton } from '../shared/delete-button';
 import { PageHeader } from '../shared/page-header';
+import { ScoreEditor } from '../shared/score-editor';
 
 @Component({
   selector: 'app-match-detail',
-  imports: [DatePipe, CourtCard, PageHeader],
+  imports: [DatePipe, RouterLink, CourtCard, DeleteButton, PageHeader, ScoreEditor],
   template: `
-    <app-page-header [heading]="match() ? 'Match ' + id() : 'Match not found'" back="/matches" />
+    <app-page-header [heading]="match() ? 'Match ' + id() : 'Match not found'" back="/matches">
+      @if (service.canEdit() && match()) {
+        <a class="add" [routerLink]="['/matches', id(), 'edit']">Edit</a>
+      }
+    </app-page-header>
     <main>
       @if (match(); as m) {
         <app-court-card [match]="m"
           ><div class="summary">{{ summary() }}</div></app-court-card
         >
+
+        @if (service.canEdit() && service.tournament(); as t) {
+          <app-score-editor [match]="m" [tournament]="t" />
+        }
 
         @if (m.sets.length) {
           <h2>Set scores</h2>
@@ -32,13 +44,13 @@ import { PageHeader } from '../shared/page-header';
                 <tr>
                   <th scope="row" class="left">{{ home()?.shortName }}</th>
                   @for (s of m.sets; track $index) {
-                    <td class="num" [class.won]="s.home > s.away">{{ s.home }}</td>
+                    <td class="num" [class.won]="winners()[$index] === 'home'">{{ s.home }}</td>
                   }
                 </tr>
                 <tr>
                   <th scope="row" class="left">{{ away()?.shortName }}</th>
                   @for (s of m.sets; track $index) {
-                    <td class="num" [class.won]="s.away > s.home">{{ s.away }}</td>
+                    <td class="num" [class.won]="winners()[$index] === 'away'">{{ s.away }}</td>
                   }
                 </tr>
               </tbody>
@@ -69,6 +81,18 @@ import { PageHeader } from '../shared/page-header';
             </div>
           }
         </dl>
+
+        @if (service.canEdit()) {
+          <app-delete-button
+            [name]="'match ' + m.id"
+            label="Delete match"
+            [warning]="m.status === 'completed' ? 'It comes out of the points table.' : ''"
+            (deleted)="deleteMatch(m.id)"
+          />
+          @if (deleteError()) {
+            <p class="form-error" role="alert">{{ deleteError() }}</p>
+          }
+        }
       } @else {
         <p>This match is not in the list.</p>
       }
@@ -95,13 +119,17 @@ import { PageHeader } from '../shared/page-header';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MatchDetail {
-  private readonly service = inject(TournamentService);
+  protected readonly service = inject(TournamentService);
+  private readonly router = inject(Router);
   /** Filled from the route: /matches/:id */
   readonly id = input.required<string>();
 
   protected readonly match = computed(() => this.service.match(this.id()));
   protected readonly home = computed(() => this.service.team(this.match()?.homeId ?? ''));
   protected readonly away = computed(() => this.service.team(this.match()?.awayId ?? ''));
+  protected readonly winners = computed(() =>
+    setWinners(this.match()?.sets ?? [], this.service.tournament()),
+  );
   protected readonly rallies = computed(() => rallyTotals(this.match()?.sets ?? []));
   protected readonly points = computed(() => {
     const m = this.match();
@@ -118,4 +146,16 @@ export class MatchDetail {
     const winner = s.home > s.away ? this.home() : this.away();
     return `${winner?.name} won by ${Math.max(s.home, s.away)} sets to ${Math.min(s.home, s.away)}`;
   });
+
+  protected readonly deleteError = signal('');
+
+  protected async deleteMatch(id: string): Promise<void> {
+    this.deleteError.set('');
+    try {
+      await this.service.deleteMatch(id);
+      await this.router.navigate(['/matches']);
+    } catch (e) {
+      this.deleteError.set(e instanceof Error ? e.message : 'Could not delete the match.');
+    }
+  }
 }

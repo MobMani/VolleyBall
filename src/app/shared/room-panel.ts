@@ -1,46 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { PHONE_ERROR, formatPhone, normalisePhone } from '../services/phone';
-import { RoomHost } from '../services/room-host';
 import { TournamentService } from '../services/tournament.service';
 
-/** Organiser's view of the online room: bidder numbers, who has joined, and moving offline data up. */
+/** Organiser's view of the online room: bidder numbers and who has joined. */
 @Component({
   selector: 'app-room-panel',
   template: `
-    @if (local(); as l) {
-      <div class="card box">
-        <p>
-          This browser has {{ l.teams.length }} team(s) and {{ l.players.length }} player(s) saved
-          from before the app went online.
-        </p>
-        @if (!service.teams().length && !service.players().length) {
-          <button type="button" class="primary" (click)="importNow()">Copy them online</button>
-        } @else {
-          <p class="muted">The online data is not empty, so they were not copied automatically.</p>
-          @if (!confirmImport()) {
-            <button type="button" class="secondary" (click)="confirmImport.set(true)">
-              Replace the online data with them
-            </button>
-          } @else {
-            <p role="alert">
-              This replaces all online teams, players and auction results. It cannot be undone.
-            </p>
-            <div class="row-actions">
-              <button type="button" class="danger" (click)="importNow()">Replace</button>
-              <button type="button" class="secondary" (click)="confirmImport.set(false)">
-                Cancel
-              </button>
-            </div>
-          }
-        }
-      </div>
-    }
-
     <details class="card box" [open]="!joinedCount()">
       <summary>Auction room: {{ joinedCount() }} captain(s) joined</summary>
       <p class="muted">
         Set the mobile number that bids for each team. That person logs in with it and opens
-        <strong>{{ roomLink }}</strong>. Keep this screen open: it takes the bids.
+        <strong>{{ roomLink }}</strong>. Their bids appear here as they are made.
       </p>
       <ul class="list">
         @for (t of service.teams(); track t.id) {
@@ -105,7 +75,7 @@ import { TournamentService } from '../services/tournament.service';
                 type="button"
                 class="secondary small"
                 [attr.aria-label]="'Remove ' + c.name"
-                (click)="host.removeCaptain(c.uid)"
+                (click)="service.removeFromRoom(c.teamId)"
               >
                 Remove
               </button>
@@ -186,8 +156,7 @@ import { TournamentService } from '../services/tournament.service';
       display: flex;
       gap: 10px;
     }
-    .secondary,
-    .danger {
+    .secondary {
       min-height: 44px;
       padding: 0 14px;
       border: 1.5px solid var(--teal);
@@ -203,24 +172,15 @@ import { TournamentService } from '../services/tournament.service';
       min-height: 38px;
       font-size: 14px;
     }
-    .danger {
-      border-color: #b3261e;
-      background: #b3261e;
-      color: #fff;
-    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RoomPanel {
   protected readonly service = inject(TournamentService);
-  protected readonly host = inject(RoomHost);
-  protected readonly confirmImport = signal(false);
   protected readonly roomLink = location.origin + location.pathname + '#/room';
 
-  /** Read once: what was saved in this browser before going online. */
-  protected readonly local = signal(this.service.localData());
   protected readonly joinedList = computed(() =>
-    Object.entries(this.service.joined()).map(([uid, c]) => ({ uid, ...c })),
+    Object.values(this.service.joined()).map((c) => ({ uid: c.teamId, ...c })),
   );
   protected readonly joinedCount = computed(() => this.joinedList().length);
   protected readonly format = formatPhone;
@@ -235,7 +195,7 @@ export class RoomPanel {
     this.numberError.set('');
   }
 
-  protected saveBidder(teamId: string): void {
+  protected async saveBidder(teamId: string): Promise<void> {
     const phone = normalisePhone(this.draft());
     if (!phone) return this.numberError.set(PHONE_ERROR);
     const other = Object.entries(this.service.bidders()).find(
@@ -248,19 +208,20 @@ export class RoomPanel {
           '.',
       );
     }
-    this.service.setBidder(teamId, phone);
-    this.editing.set('');
+    await this.save(teamId, phone);
   }
 
-  protected clearBidder(teamId: string): void {
-    this.service.setBidder(teamId, '');
-    this.editing.set('');
+  protected async clearBidder(teamId: string): Promise<void> {
+    await this.save(teamId, '');
   }
 
-  protected importNow(): void {
-    this.service.importLocal();
-    this.confirmImport.set(false);
-    this.local.set(null); // the copy in this browser is kept, but the offer is done
+  private async save(teamId: string, phone: string): Promise<void> {
+    try {
+      await this.service.setBidder(teamId, phone);
+      this.editing.set('');
+    } catch (e) {
+      this.numberError.set((e as Error).message);
+    }
   }
 
   protected captainsOf(teamId: string): string[] {

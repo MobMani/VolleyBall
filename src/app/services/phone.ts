@@ -1,8 +1,8 @@
-/** Mobile numbers are Indian 10-digit numbers, stored with this code in front for Firebase. */
+/** Mobile numbers are Indian 10-digit numbers, stored with this code in front (the API uses the same rule). */
 export const DEFAULT_COUNTRY_CODE = '+91';
 
 /**
- * Turns a typed 10-digit mobile number into the international form Firebase needs, e.g.
+ * Turns a typed 10-digit mobile number into the international form the API stores, e.g.
  * "98765 43210" -> "+919876543210". A +91, 91 or 0 typed in front is allowed and dropped.
  * Returns null unless exactly 10 digits remain.
  */

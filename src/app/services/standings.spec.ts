@@ -1,8 +1,3 @@
-import matches from '../../../public/data/matches.json';
-import players from '../../../public/data/players.json';
-import rules from '../../../public/data/rules.json';
-import teams from '../../../public/data/teams.json';
-import tournament from '../../../public/data/tournament.json';
 import { Match, Team, Tournament, TournamentData } from '../models/models';
 import { calculateStandings, findDataProblems, matchPoints } from './standings';
 
@@ -95,11 +90,12 @@ describe('calculateStandings', () => {
 });
 
 describe('findDataProblems', () => {
-  const data = { tournament, teams, players, matches, rules } as unknown as TournamentData;
+  // The real data files are in the API repository; its tests check them ("dotnet test").
+  const data: TournamentData = { tournament: T, teams: [], players: [], matches: [], rules: [] };
 
-  // Runs on the real files in public/data, so "npm test" also checks your edits.
-  it('finds no mistakes in public/data', () => {
-    expect(findDataProblems(data)).toEqual([]);
+  it('finds no mistakes in correct data', () => {
+    const ok = match('a', 'b', '25-1 25-1 25-1', { id: '1' });
+    expect(findDataProblems({ ...data, teams: [team('a'), team('b')], matches: [ok] })).toEqual([]);
   });
 
   it('reports an unknown team and an unfinished "completed" match', () => {
