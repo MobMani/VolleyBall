@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "api": "dotnet run --project api/VolleyBall.Api",
+    "api": "dotnet run --project ../Volleyballbackend/VolleyBall.Api",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"

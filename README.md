@@ -1,14 +1,22 @@
 # Volleyball tournament app
 
-Angular app with an ASP.NET Core Web API and no database. The API (in `api/`) keeps the content in
-JSON files in `api/VolleyBall.Api/App_Data` and serves it to the app over HTTP. See
-[api/README.md](api/README.md) for how the API works.
+Angular app with an ASP.NET Core Web API and no database. The API is in its own repository,
+[MobMani/Volleyballbackend](https://github.com/MobMani/Volleyballbackend): it keeps the content in JSON files in
+`VolleyBall.Api/App_Data` and serves it to the app over HTTP. Its README explains how it works.
 
 ## Run it
 
 Needs Node.js 22.22.3+, 24.15+ or 26+, and the .NET 10 SDK for the API.
 
-Start the API and the app in two terminals:
+Clone the two repositories side by side:
+
+```
+volleyball-app/
+  VolleyBall/            this app
+  Volleyballbackend/     the API (https://github.com/MobMani/Volleyballbackend)
+```
+
+Start the API and the app in two terminals, both from this folder:
 
 ```
 npm run api      # the API on http://localhost:5080
@@ -20,8 +28,7 @@ npm start        # the app on http://localhost:4200; /api calls go to the API
 ```
 
 ```
-npm test                 # checks the points logic and your JSON files
-dotnet test api          # the API's tests, including the same checks
+npm test                 # the app's tests
 npm run build            # output: dist/volley-app/browser
 ```
 
@@ -65,7 +72,7 @@ app explains why before saving. A team with matches cannot be deleted until its 
 Everyone logs in with their mobile number and a 6-digit code sent by SMS. The API decides who may
 do what, so nobody can get round it from their own phone.
 
-- The **organiser** (a number in `Auth:Admins` in `api/VolleyBall.Api/appsettings.json`)
+- The **organiser** (a number in `Auth:Admins` in the API's `VolleyBall.Api/appsettings.json`)
   registers, deletes, creates tournaments, adds matches, keeps the scores and runs the auction.
 - Each team's **bidder** (the number the organiser sets for the team) enters the
   **auction room** on their phone and bids for that team.
@@ -77,10 +84,10 @@ Every open app is updated as soon as anything changes: a bid, a sale, a new play
 
 While developing, no SMS is sent: the organiser number `0000000000` logs in with the code
 `123456`, and the code for any other number is written in the API's console window. Sending real
-SMS needs an SMS provider; see [api/README.md](api/README.md#log-in-and-sms).
+SMS needs an SMS provider; see the [API's README](https://github.com/MobMani/Volleyballbackend#log-in-and-sms).
 
 Mobile numbers typed without a country code are taken as +91. Change `DEFAULT_COUNTRY_CODE` in
-`src/app/services/phone.ts` and `DefaultCountryCode` in `api/VolleyBall.Api/Services/Phone.cs` if
+`src/app/services/phone.ts` and `DefaultCountryCode` in the API's `VolleyBall.Api/Services/Phone.cs` if
 most players are elsewhere.
 
 ### On auction day
@@ -95,17 +102,17 @@ most players are elsewhere.
 
 ## Change the content
 
-| File in `api/VolleyBall.Api/App_Data` | What it holds                                            |
-| ------------------------------------- | -------------------------------------------------------- |
-| `tournament.json`                     | Name, dates, `bestOf` (1, 3 or 5), points, set points    |
-| `teams.json`                          | Teams, logo path, captain's player id                    |
-| `players.json`                        | Players, team id ("" until sold), jersey no., photo path |
-| `matches.json`                        | Fixtures and set scores (entered in the app)             |
-| `rules.json`                          | Text on the Rules page                                   |
-| `tournaments.json`, `entries.json`    | Tournaments created in the app, and who joined each one  |
-| `auction.json`                        | Auction rules, the player up now, bids, who is in room   |
-| `private.json`                        | Mobile numbers of players and team bidders. Keep private |
-| `uploads/`                            | Photos and logos picked in the app                       |
+| File in the API's `App_Data`       | What it holds                                            |
+| ---------------------------------- | -------------------------------------------------------- |
+| `tournament.json`                  | Name, dates, `bestOf` (1, 3 or 5), points, set points    |
+| `teams.json`                       | Teams, logo path, captain's player id                    |
+| `players.json`                     | Players, team id ("" until sold), jersey no., photo path |
+| `matches.json`                     | Fixtures and set scores (entered in the app)             |
+| `rules.json`                       | Text on the Rules page                                   |
+| `tournaments.json`, `entries.json` | Tournaments created in the app, and who joined each one  |
+| `auction.json`                     | Auction rules, the player up now, bids, who is in room   |
+| `private.json`                     | Mobile numbers of players and team bidders. Keep private |
+| `uploads/`                         | Photos and logos picked in the app                       |
 
 Teams, players, tournaments, matches, results and the auction are entered in the app; the API
 writes these files.
@@ -131,7 +138,7 @@ change `matches.json` by hand, set `status` and the sets:
 }
 ```
 
-`status` is `upcoming`, `live` or `completed`. Run `npm test` or `dotnet test api` after editing: they
+`status` is `upcoming`, `live` or `completed`. Run `dotnet test` in the API after editing: it
 report unknown teams, duplicate ids and completed matches without a winner. The API also lists these
 as warnings when it starts.
 
@@ -160,12 +167,12 @@ The name also appears in `src/index.html` and `public/manifest.webmanifest`.
 
 ## Put it online
 
-The app needs the API running somewhere, with its `App_Data` folder. See
-[api/README.md](api/README.md#deploy) for publishing the API.
+The app needs the API running somewhere, with its `App_Data` folder. See the
+[API's README](https://github.com/MobMani/Volleyballbackend#deploy) for publishing it.
 
 Upload the contents of `dist/volley-app/browser` to any static host over HTTPS. If the API is not on
 the same site under `/api`, set its full address in `src/app/api.config.ts` and add the app's address
-to `Cors:Origins` in `api/VolleyBall.Api/appsettings.json`. For a subfolder such as GitHub Pages,
+to `Cors:Origins` in the API's `appsettings.json`. For a subfolder such as GitHub Pages,
 build with the folder name:
 
 ```
@@ -176,8 +183,6 @@ Results are entered in the app, so no new build or restart is needed when a matc
 
 ## Code map
 
-- `api/`: the ASP.NET Core Web API: log-in, every change and its rules, the JSON files
-  (see `api/README.md`)
 - `src/app/api.config.ts`: the API's address
 - `src/app/services/tournament.service.ts`: loads the data from the API, follows its live
   updates, and sends every change to it
