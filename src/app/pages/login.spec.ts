@@ -1,17 +1,18 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { CloudUser } from '../services/cloud';
 import { TournamentService } from '../services/tournament.service';
+import { answer, answerState, settle } from '../testing';
 import { Login } from './login';
 
 @Component({ template: '' })
 class Stub {}
 
 describe('Login: where it goes next', () => {
-  beforeEach(() => {
-    localStorage.clear();
+  beforeEach(async () => {
     sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -24,50 +25,54 @@ describe('Login: where it goes next', () => {
         ]),
       ],
     });
-    const service = TestBed.inject(TournamentService);
-    service.load();
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/tournament').flush({
-      name: 'T',
-      startDate: '2026-01-01',
-      endDate: '2026-01-02',
-      bestOf: 5,
-      points: { win: 3, decidingSetWin: 2, decidingSetLoss: 1, loss: 0 },
-    });
-    for (const f of ['teams', 'players', 'matches', 'rules']) http.expectOne(`/api/${f}`).flush([]);
-    service.addPlayer({ name: 'Arjun', position: 'Setter', photo: '' }, '+919876543210');
+    TestBed.inject(TournamentService).load();
+    await answerState();
   });
   afterEach(() => sessionStorage.clear());
 
-  /** Types the number and the 4 digits shown, then presses Login. */
-  async function logIn(number: string): Promise<string> {
+  /** Types the number and the 4 digits shown, sends the code, then types the SMS code. */
+  async function logIn(number: string, me: Partial<CloudUser>): Promise<string> {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/login');
     const fixture = TestBed.createComponent(Login);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    const inputs = el.querySelectorAll('input');
     const type = (input: HTMLInputElement, value: string) => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
+    const inputs = el.querySelectorAll('input');
     type(inputs[0], number);
     type(inputs[1], el.querySelector('.check-code')!.textContent!.trim());
     el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await answer('POST', 'auth/code');
     await fixture.whenStable();
-    await new Promise((r) => setTimeout(r));
+
+    type(el.querySelector('input')!, '123456');
+    el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    const user = {
+      phone: '+91' + number,
+      organiser: false,
+      playerId: null,
+      bidderTeamId: null,
+      ...me,
+    };
+    await answer('POST', 'auth/login', { token: 't', user });
+    // Before sending someone to register, the page asks the API again who they are.
+    if (!user.organiser) await answer('GET', 'auth/me', user);
+    await settle();
     return router.url;
   }
 
   it('sends an unregistered number to the player form', async () => {
-    expect(await logIn('9123456789')).toBe('/players/new');
+    expect(await logIn('9123456789', {})).toBe('/players/new');
   });
 
   it('sends a registered player home', async () => {
-    expect(await logIn('9876543210')).toBe('/');
+    expect(await logIn('9876543210', { playerId: 'p1' })).toBe('/');
   });
 
   it('sends the admin home', async () => {
-    expect(await logIn('0000000000')).toBe('/');
+    expect(await logIn('0000000000', { organiser: true })).toBe('/');
   });
 });

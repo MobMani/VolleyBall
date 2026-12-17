@@ -32,9 +32,7 @@ import { RoomPanel } from '../shared/room-panel';
           <a routerLink="/login">Organiser? Log in</a>
         </div>
       } @else {
-        @if (service.online) {
-          <app-room-panel />
-        }
+        <app-room-panel />
         @if (!service.teams().length) {
           <div class="card empty">
             <p>Register the teams before the auction.</p>

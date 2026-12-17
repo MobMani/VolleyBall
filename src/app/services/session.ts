@@ -29,8 +29,11 @@ export class SessionTimeout {
 
   constructor() {
     effect(() => {
-      const loggedIn = !!this.cloud.user();
-      untracked(() => (loggedIn ? this.start() : this.stop()));
+      const user = this.cloud.user();
+      // undefined: still finding out who is logged in (after a refresh). Keep the last-active
+      // time until then, so the time before the refresh still counts.
+      if (user === undefined) return;
+      untracked(() => (user ? this.start() : this.stop()));
     });
     // Closing the app is not a log-out: keep the last-active time for the next visit.
     inject(DestroyRef).onDestroy(() => this.stop(false));

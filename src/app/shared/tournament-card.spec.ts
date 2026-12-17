@@ -1,19 +1,26 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { ADMIN_PHONES } from '../admins';
-import { Cloud } from '../services/cloud';
 import { TournamentService } from '../services/tournament.service';
+import { ORGANISER, answer, answerState, logInAs } from '../testing';
 import { TournamentCard } from './tournament-card';
 
 @Component({ template: '' })
 class Stub {}
 
+const CUP = {
+  id: 'summer-cup',
+  name: 'Summer Cup',
+  startDate: '2999-05-01',
+  endDate: '',
+  format: 'knockout',
+};
+const ARJUN = { id: 'p1', teamId: '', name: 'Arjun', position: 'Setter', photo: '' };
+
 describe('TournamentCard', () => {
   beforeEach(() => {
-    localStorage.clear();
     sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -28,31 +35,12 @@ describe('TournamentCard', () => {
   });
   afterEach(() => sessionStorage.clear());
 
-  async function render() {
+  async function render(entries: Record<string, string[]> = {}) {
     const service = TestBed.inject(TournamentService);
-    // Load the (empty) data files, as the app does on start.
     service.load();
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/tournament').flush({
-      name: 'T',
-      startDate: '2026-01-01',
-      endDate: '2026-01-02',
-      bestOf: 5,
-      points: { win: 3, decidingSetWin: 2, decidingSetLoss: 1, loss: 0 },
-    });
-    for (const f of ['teams', 'players', 'matches', 'rules']) http.expectOne(`/api/${f}`).flush([]);
-    const id = service.addTournament({
-      name: 'Summer Cup',
-      startDate: '2999-05-01',
-      endDate: '',
-      format: 'knockout',
-    });
-    service.addPlayer({ name: 'Arjun', position: 'Setter', photo: '' }, '+919876543210');
+    await answerState({ tournaments: [CUP], players: [ARJUN], entries });
     const fixture = TestBed.createComponent(TournamentCard);
-    fixture.componentRef.setInput(
-      'tournament',
-      service.tournaments().find((t) => t.id === id),
-    );
+    fixture.componentRef.setInput('tournament', service.tournaments()[0]);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const button = (text: string) =>
@@ -61,27 +49,22 @@ describe('TournamentCard', () => {
   }
 
   it('shows the type and a JOIN button, but no player list for players', async () => {
-    TestBed.inject(Cloud).loginOffline('+919876543210');
+    logInAs({ playerId: 'p1' });
     const { fixture, el, button } = await render();
     expect(el.textContent).toContain('Knockout: Lose once and the team is out.');
     expect(button('View players')).toBeUndefined();
 
     button('JOIN')!.click();
+    await answer('POST', 'tournaments/summer-cup/entries/me');
+    await answerState({ entries: { 'summer-cup': ['p1'] } });
     await fixture.whenStable();
     expect(el.textContent).toContain('Joined ✓');
     expect(el.textContent).toContain('1 player');
   });
 
   it('lets the admin view who joined', async () => {
-    const { fixture, el, button } = await render();
-    const cloud = TestBed.inject(Cloud);
-    cloud.loginOffline('+919876543210');
-    await fixture.whenStable();
-    button('JOIN')!.click();
-    await fixture.whenStable();
-
-    cloud.loginOffline(ADMIN_PHONES[0]);
-    await fixture.whenStable();
+    logInAs(ORGANISER);
+    const { fixture, el, button } = await render({ 'summer-cup': ['p1'] });
     button('View players (1)')!.click();
     await fixture.whenStable();
     expect(el.querySelector('ol')?.textContent).toContain('Arjun');
@@ -95,11 +78,11 @@ describe('TournamentCard', () => {
   });
 
   it('JOIN sends an unregistered number to the player form, then back to Matches', async () => {
-    TestBed.inject(Cloud).loginOffline('+919123456789');
+    const user = logInAs({ phone: '+919123456789' });
     const { fixture, button } = await render();
     button('JOIN')!.click();
+    await answer('GET', 'auth/me', user);
     await fixture.whenStable();
-    await new Promise((r) => setTimeout(r));
     expect(TestBed.inject(Router).url).toBe('/players/new?next=%2Fmatches');
   });
 });

@@ -119,18 +119,23 @@ export class RegisterTeam {
     }
   }
 
-  protected submit(): void {
+  private saving = false;
+
+  protected async submit(): Promise<void> {
     this.submitted.set(true);
     // Trim before checking, so "  " is not accepted as a name.
     const { name, shortName } = this.form.getRawValue();
     this.form.setValue({ name: name.trim(), shortName: shortName.trim() });
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving) return;
 
+    this.saving = true;
     try {
-      const id = this.service.addTeam({ ...this.form.getRawValue(), logo: this.logo() });
-      this.router.navigate(['/teams', id]);
-    } catch {
-      this.saveError.set('Could not save the team. The browser storage may be full.');
+      const id = await this.service.addTeam({ ...this.form.getRawValue(), logo: this.logo() });
+      await this.router.navigate(['/teams', id]);
+    } catch (e) {
+      this.saveError.set(e instanceof Error ? e.message : 'Could not save the team.');
+    } finally {
+      this.saving = false;
     }
   }
 }

@@ -31,7 +31,7 @@
     {
       "name": "tournament-data",
       "urls": [
-        "/api/**"
+        "/api/state**"
       ],
       "cacheConfig": {
         "strategy": "freshness",

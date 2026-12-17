@@ -21,12 +21,6 @@ import { PageHeader } from '../shared/page-header';
   template: `
     <app-page-header heading="Log in" sub="With your mobile number" back="/" />
     <main>
-      @if (!service.online) {
-        <p class="card notice" role="note">
-          SMS codes are not switched on yet (they need the online setup), so for now Login only
-          remembers the number on this device.
-        </p>
-      }
       @if (cloud.user(); as u) {
         <div class="card empty">
           <p>
@@ -105,7 +99,6 @@ import { PageHeader } from '../shared/page-header';
               <span class="error" id="check-error">{{ checkError() }}</span>
             }
           </div>
-          <!-- Firebase attaches its invisible robot check to this button. -->
           <button id="send-code" class="primary" type="submit" [disabled]="busy()">
             {{ busy() ? 'Sending code…' : 'Login' }}
           </button>
@@ -204,7 +197,7 @@ export class Login {
     phone: ['', Validators.required],
     check: [''],
   });
-  /** On-screen check against accidental taps. Not a security measure: Firebase does that. */
+  /** On-screen check against accidental taps. Not a security measure: the API does that. */
   protected readonly checkCode = signal(randomCode());
   protected readonly checkError = signal('');
 
@@ -218,27 +211,14 @@ export class Login {
 
   constructor() {
     this.cloud.start();
-    // After logging in, find out whether this number is a team's bidder or a player.
+    // After logging in, show whether this number is a team's bidder or a player.
     effect(() => {
       const u = this.cloud.user();
-      untracked(async () => {
-        this.looked.set(false);
-        this.bidderTeam.set(null);
-        this.playerName.set(null);
-        if (!u || u.organiser) return;
-        if (!this.cloud.enabled) {
-          // Offline: look the number up in this browser's players.
-          this.playerName.set(this.service.playerWithMobile(u.phone)?.name ?? null);
-          this.looked.set(true);
-          return;
-        }
-        const [teamId, playerId] = await Promise.all([
-          this.cloud.bidderTeamFor(u.phone),
-          this.cloud.playerIdFor(u.phone),
-        ]);
-        this.bidderTeam.set(teamId);
-        this.playerName.set(this.service.players().find((p) => p.id === playerId)?.name ?? null);
-        this.looked.set(true);
+      const players = this.service.players();
+      untracked(() => {
+        this.bidderTeam.set(u?.bidderTeamId ?? null);
+        this.playerName.set(players.find((p) => p.id === u?.playerId)?.name ?? null);
+        this.looked.set(!!u && !u.organiser);
       });
     });
   }
@@ -283,16 +263,9 @@ export class Login {
     if (!phone || !checkOk) return;
     // Each number is used once.
     this.newCheck();
-    if (!this.service.online) {
-      // Offline there is no SMS yet: remember the number on this device and go home.
-      this.cloud.loginOffline(phone);
-      this.phoneForm.reset();
-      await this.goAfterLogin();
-      return;
-    }
     this.busy.set(true);
     try {
-      await this.cloud.sendCode(phone, 'send-code');
+      await this.cloud.sendCode(phone);
       this.phone.set(phone);
       this.codeForm.reset();
       this.codeError.set('');
@@ -330,15 +303,7 @@ function randomCode(): string {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
 }
 
-/** Plain words for the Firebase errors people actually hit. */
+/** The API's message (e.g. "That code is not right"), or the fallback. */
 function messageFor(e: unknown, fallback: string): string {
-  const code = (e as { code?: string }).code ?? '';
-  if (code.includes('invalid-verification-code')) return 'That code is not right. Check the SMS.';
-  if (code.includes('code-expired')) return 'That code has expired. Send a new one.';
-  if (code.includes('invalid-phone-number')) return 'That mobile number is not valid.';
-  if (code.includes('too-many-requests') || code.includes('quota-exceeded')) {
-    return 'Too many tries. Wait a while and try again.';
-  }
-  if (code.includes('network')) return 'No internet connection.';
-  return fallback;
+  return e instanceof Error && e.message ? e.message : fallback;
 }

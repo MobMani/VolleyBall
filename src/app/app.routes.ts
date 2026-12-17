@@ -7,19 +7,11 @@ import { TournamentService } from './services/tournament.service';
 
 /** Only the logged-in admin may open these pages. Others go to the login page. */
 const organiserOnly: CanActivateFn = () => {
-  const cloud = inject(Cloud);
   const router = inject(Router);
-  const canEdit = toObservable(inject(TournamentService).canEdit);
-  if (!cloud.enabled) return cloud.organiser() || router.parseUrl('/login');
-  return toObservable(cloud.user).pipe(
-    filter((u) => u !== undefined), // wait until Firebase knows who is logged in
+  return toObservable(inject(Cloud).user).pipe(
+    filter((u) => u !== undefined), // wait until it is known who is logged in
     take(1),
-    switchMap((u) =>
-      u?.organiser
-        ? // and until the private data has loaded, so saving cannot overwrite it
-          canEdit.pipe(filter(Boolean), take(1))
-        : of(router.parseUrl('/login')),
-    ),
+    map((u) => !!u?.organiser || router.parseUrl('/login')),
   );
 };
 
@@ -28,18 +20,14 @@ const organiserOnly: CanActivateFn = () => {
  * registers themselves. Not logged in: login page. Already a player: home page.
  */
 const canRegisterPlayer: CanActivateFn = () => {
-  const cloud = inject(Cloud);
   const service = inject(TournamentService);
   const router = inject(Router);
-  // Created here, inside the injection context.
-  const canEdit = toObservable(service.canEdit);
-  return toObservable(cloud.user).pipe(
+  return toObservable(inject(Cloud).user).pipe(
     filter((u) => u !== undefined), // wait until it is known who is logged in
     take(1),
     switchMap((u) => {
       if (!u) return of(router.parseUrl('/login'));
-      // Online, wait until the admin's private data has loaded, so saving keeps it.
-      if (u.organiser) return cloud.enabled ? canEdit.pipe(filter(Boolean), take(1)) : of(true);
+      if (u.organiser) return of(true);
       return from(service.myPlayerId()).pipe(map((id) => (id ? router.parseUrl('/') : true)));
     }),
   );

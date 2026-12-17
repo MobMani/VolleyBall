@@ -245,7 +245,7 @@ export class TournamentCard {
       return;
     }
     if (!this.service.me()) {
-      // Online the look-up is async: ask before sending someone to register.
+      // Ask the API before sending someone to register: they may have just registered.
       this.busy.set(true);
       const id = await this.service.myPlayerId().finally(() => this.busy.set(false));
       if (!id) {
@@ -267,7 +267,9 @@ export class TournamentCard {
       await action();
     } catch (e) {
       console.error(e);
-      this.message.set('That did not work. Check the internet connection and try again.');
+      this.message.set(
+        e instanceof Error && e.message ? e.message : 'That did not work. Try again.',
+      );
     } finally {
       this.busy.set(false);
     }

@@ -42,60 +42,36 @@ The app starts with no teams, players or matches.
 **Knockout**. Tournaments starting today or later are listed in the **Upcoming** tab of the
 Matches page. Fixtures are not created from them yet; matches still come from `matches.json`.
 
-## Offline or online
+## Who can do what
 
-- **Offline** (`firebaseConfig` is `null` in `src/app/firebase.config.ts`): everything is saved in
-  the one browser and the auction runs on one screen. Only the admin number can make changes
-  after logging in at `#/login`, but no SMS code is sent, so anyone who types the admin number on
-  that device gets in.
-- **Online**: data is shared through Firebase and everyone logs in with their mobile number and
-  an SMS code.
-  - The **organiser** registers, deletes, creates tournaments and runs the auction.
-  - Each team's **bidder** (the number the organiser sets for the team) enters the
-    **auction room** on their phone and bids for that team.
-  - **Players** log in with the number they registered with.
-  - Everyone else can only look. Mobile numbers are only visible to the organiser.
+Everyone logs in with their mobile number and a 6-digit code sent by SMS. The API decides who may
+do what, so nobody can get round it from their own phone.
 
-## Set up online (Firebase)
+- The **organiser** (a number in `Auth:Admins` in `api/VolleyBall.Api/appsettings.json`)
+  registers, deletes, creates tournaments and runs the auction.
+- Each team's **bidder** (the number the organiser sets for the team) enters the
+  **auction room** on their phone and bids for that team.
+- **Players** log in with the number they registered with and join tournaments. Someone who is
+  not registered yet can register themselves after logging in.
+- Everyone else can only look. Mobile numbers are only sent to the organiser.
 
-1. In [console.firebase.google.com](https://console.firebase.google.com), **Add project**.
-2. **Upgrade to the Blaze (pay-as-you-go) plan.** Firebase charges for each SMS code it sends,
-   and SMS login is not available on the free plan. Set a budget alert in Google Cloud billing.
-3. **Build > Firestore Database > Create database**, production mode, a nearby region
-   (e.g. `asia-south1`).
-4. **Build > Authentication > Get started > Sign-in method**: enable **Phone**. While testing,
-   add **Phone numbers for testing** there (a number and a fixed code); they log in without
-   sending an SMS or costing anything.
-5. **Authentication > Settings > Authorized domains**: `localhost` is there already; the
-   `.web.app` address is added when you deploy. Add your own domain if you use one.
-6. The admin number is set in two places that must match: `src/app/admins.ts` and the
-   `organiser()` line in `firestore.rules`. It is `+910000000000` (typed as 0000000000) now.
-7. **Project settings > Your apps > Web (`</>`)**: register the app and paste its
-   `firebaseConfig` into `src/app/firebase.config.ts`.
-8. Publish the security rules and the app:
+Every open app is updated as soon as anything changes: a bid, a sale, a new player.
 
-   ```
-   npx firebase-tools login
-   npx firebase-tools use --add          # choose your project
-   npm run build
-   npx firebase-tools deploy             # uploads firestore.rules and the app
-   ```
-
-   The app is then at `https://<project-id>.web.app`. The auction room is
-   `https://<project-id>.web.app/#/room`.
+While developing, no SMS is sent: the organiser number `0000000000` logs in with the code
+`123456`, and the code for any other number is written in the API's console window. Sending real
+SMS needs an SMS provider; see [api/README.md](api/README.md#log-in-and-sms).
 
 Mobile numbers typed without a country code are taken as +91. Change `DEFAULT_COUNTRY_CODE` in
-`src/app/services/phone.ts` if most players are elsewhere.
+`src/app/services/phone.ts` and `DefaultCountryCode` in `api/VolleyBall.Api/Services/Phone.cs` if
+most players are elsewhere.
 
 ### On auction day
 
-1. The organiser logs in, opens **Auction**, and if this browser has teams and players from
-   before, taps **Copy them online**.
+1. The organiser logs in and opens **Auction**.
 2. In **Auction room**, add each team's **bidder number**.
-3. Each bidder logs in on their phone and opens the room link, then **Enter the room**.
-4. Keep the organiser's auction screen open the whole time: it accepts the bids, one at a time,
-   in the order they reach Firebase. Bids for the wrong amount (someone bid first) are dropped,
-   and the bidder sees "Your bid was not taken".
+3. Each bidder logs in on their phone, opens the room link (`/#/room`), then **Enter the room**.
+4. Each bid goes to the API, which takes them one at a time. A bid for the wrong amount (someone
+   bid first) is refused, and the bidder sees "Your bid was not taken".
 5. The organiser can still tap bids on the auction screen for a team whose bidder is not online.
 6. Changing or removing a team's number takes that person out of the room.
 
@@ -108,6 +84,12 @@ Mobile numbers typed without a country code are taken as +91. Change `DEFAULT_CO
 | `players.json`                        | Players, team id ("" until sold), jersey no., photo path |
 | `matches.json`                        | Fixtures and set scores                                  |
 | `rules.json`                          | Text on the Rules page                                   |
+| `tournaments.json`, `entries.json`    | Tournaments created in the app, and who joined each one  |
+| `auction.json`                        | Auction rules, the player up now, bids, who is in room   |
+| `private.json`                        | Mobile numbers of players and team bidders. Keep private |
+| `uploads/`                            | Photos and logos picked in the app                       |
+
+Teams, players, tournaments and the auction are entered in the app; the API writes these files.
 
 ### Enter a result
 
@@ -133,12 +115,14 @@ In `matches.json`, change `status` and add the sets. The winner and points table
 report unknown teams, duplicate ids and completed matches without a winner. The API also lists these
 as warnings when it starts.
 
-The API reads the files when it starts, so **restart the API after editing a file by hand**.
+The API reads the files when it starts, so after editing a file by hand **restart the API**
+(or, logged in as the organiser, send `POST /api/admin/reload`).
 
 ### Add photos and logos
 
-Put player photos in `public/images/players` (about 300x300, WebP or JPG) and set
-`"photo": "images/players/arjun-nair.webp"`. Logos go in `public/images/teams`.
+Pick them in the app when registering a team or player: the API saves them in
+`App_Data/uploads`. You can also put files in `public/images/players` or `public/images/teams`
+(about 300x300, WebP or JPG) and set e.g. `"photo": "images/players/arjun-nair.webp"`.
 A missing file shows a default picture.
 
 ### Best of 3
@@ -169,14 +153,16 @@ needed.
 
 ## Code map
 
-- `api/`: the ASP.NET Core Web API and its JSON files (see `api/README.md`)
+- `api/`: the ASP.NET Core Web API: log-in, every change and its rules, the JSON files
+  (see `api/README.md`)
 - `src/app/api.config.ts`: the API's address
-- `src/app/services/tournament.service.ts`: loads the data from the API and every change to it
-- `src/app/services/cloud.ts`: everything that talks to Firebase
-- `src/app/services/room-host.ts`: the organiser's referee for the online room
+- `src/app/services/tournament.service.ts`: loads the data from the API, follows its live
+  updates, and sends every change to it
+- `src/app/services/cloud.ts`: logging in through the API
+- `src/app/services/api.ts`: sends the log-in token, turns API errors into messages
 - `src/app/services/phone.ts`: mobile number format and default country code
-- `src/app/services/auction-rules.ts`: purse, next bid, who may bid
-- `firestore.rules`: who may read and write what online
+- `src/app/services/auction-rules.ts`: purse, next bid, who may bid (for the buttons; the API
+  checks the same rules)
 - `src/app/services/standings.ts`: points table and data checks
 - `src/app/pages`: one file per screen
 - `src/app/shared`: reusable cards, header and picture

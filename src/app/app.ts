@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Cloud } from './services/cloud';
-import { RoomHost } from './services/room-host';
 import { SessionTimeout } from './services/session';
 import { TournamentService } from './services/tournament.service';
 
@@ -160,8 +159,8 @@ export class App {
       label: 'Players',
       icon: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-5 4-7 8-7s7 2 8 7',
     },
-    // The admin runs the auction. Online, logged-in team bidders get the auction room.
-    ...(this.service.canEdit() || (this.service.online && this.cloud.user())
+    // The admin runs the auction. Logged-in team bidders get the auction room.
+    ...(this.service.canEdit() || this.cloud.user()?.bidderTeamId
       ? [
           {
             path: this.service.canEdit() ? '/auction' : '/room',
@@ -174,7 +173,6 @@ export class App {
 
   constructor() {
     this.cloud.start();
-    inject(RoomHost); // referees the online room while the organiser is signed in
     this.service.load();
   }
 }

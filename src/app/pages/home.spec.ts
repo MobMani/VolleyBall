@@ -1,21 +1,18 @@
-import { ADMIN_PHONES } from '../admins';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Cloud } from '../services/cloud';
 import { TournamentService } from '../services/tournament.service';
+import { ORGANISER, answerState, logInAs } from '../testing';
 import { Home } from './home';
 
 @Component({ template: 'login page' })
 class LoginStub {}
 
 describe('Home Log out button', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-  });
+  beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
 
   it('logs the admin out and opens the login page', async () => {
@@ -32,18 +29,9 @@ describe('Home Log out button', () => {
     // Load the tournament so the header (and its buttons) is shown.
     const service = TestBed.inject(TournamentService);
     service.load();
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/tournament').flush({
-      name: 'Cup',
-      startDate: '2026-12-12',
-      endDate: '2026-12-20',
-      bestOf: 5,
-      points: { win: 3, decidingSetWin: 2, decidingSetLoss: 1, loss: 0 },
-    });
-    for (const f of ['teams', 'players', 'matches', 'rules']) http.expectOne(`/api/${f}`).flush([]);
+    await answerState();
 
-    const cloud = TestBed.inject(Cloud);
-    cloud.loginOffline(ADMIN_PHONES[0]);
+    logInAs(ORGANISER);
     expect(service.canEdit()).toBe(true);
 
     const fixture = TestBed.createComponent(Home);
@@ -55,9 +43,9 @@ describe('Home Log out button', () => {
     logOut!.click();
     await fixture.whenStable();
 
-    expect(cloud.user()).toBeNull();
+    expect(TestBed.inject(Cloud).user()).toBeNull();
     expect(service.canEdit()).toBe(false);
-    expect(sessionStorage.getItem('volley-login')).toBeNull();
+    expect(sessionStorage.getItem('volley-token')).toBeNull();
     expect(TestBed.inject(Router).url).toBe('/login');
   });
 });

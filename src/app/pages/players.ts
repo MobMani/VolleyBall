@@ -218,12 +218,12 @@ export class Players {
       .filter((g) => g.players.length);
   });
 
-  protected deletePlayer(id: string): void {
+  protected async deletePlayer(id: string): Promise<void> {
     try {
-      this.service.deletePlayer(id);
+      await this.service.deletePlayer(id);
     } catch (e) {
-      // Only fails when browser storage is full, which deleting cannot cause.
-      console.error(e);
+      // Shown at the top of every page.
+      this.service.syncError.set(e instanceof Error ? e.message : 'Could not delete the player.');
     }
   }
 }

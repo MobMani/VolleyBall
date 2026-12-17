@@ -195,15 +195,20 @@ export class NewTournament {
     );
   }
 
-  protected submit(): void {
+  private saving = false;
+
+  protected async submit(): Promise<void> {
     this.submitted.set(true);
     this.form.controls.name.setValue(this.form.controls.name.value.trim());
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving) return;
+    this.saving = true;
     try {
-      this.service.addTournament(this.form.getRawValue());
-      this.router.navigate(['/matches']);
-    } catch {
-      this.saveError.set('Could not save the tournament.');
+      await this.service.addTournament(this.form.getRawValue());
+      await this.router.navigate(['/matches']);
+    } catch (e) {
+      this.saveError.set(e instanceof Error ? e.message : 'Could not save the tournament.');
+    } finally {
+      this.saving = false;
     }
   }
 }

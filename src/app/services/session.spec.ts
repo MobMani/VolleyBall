@@ -1,7 +1,7 @@
-import { ADMIN_PHONES } from '../admins';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ORGANISER, answer, logInAs } from '../testing';
 import { Cloud } from './cloud';
 import { IDLE_LIMIT_MS, SessionTimeout } from './session';
 
@@ -29,7 +29,7 @@ describe('SessionTimeout', () => {
 
   it('logs out after 30 minutes without activity', () => {
     const { cloud, session } = setup();
-    cloud.loginOffline(ADMIN_PHONES[0]);
+    logInAs(ORGANISER);
     TestBed.tick();
 
     clock += 29 * MINUTE;
@@ -44,7 +44,7 @@ describe('SessionTimeout', () => {
 
   it('starts the 30 minutes again on any activity', () => {
     const { cloud, session } = setup();
-    cloud.loginOffline(ADMIN_PHONES[0]);
+    logInAs(ORGANISER);
     TestBed.tick();
 
     clock += 20 * MINUTE;
@@ -54,15 +54,17 @@ describe('SessionTimeout', () => {
     expect(cloud.user()).not.toBeNull();
   });
 
-  it('counts time that passed before a page refresh', () => {
-    const first = setup();
-    first.cloud.loginOffline(ADMIN_PHONES[0]);
+  it('counts time that passed before a page refresh', async () => {
+    setup();
+    const user = logInAs(ORGANISER);
     TestBed.tick();
 
-    // Reopen the app 31 minutes later in the same tab.
+    // Reopen the app 31 minutes later in the same tab. It asks the API who is logged in first.
     clock += IDLE_LIMIT_MS + MINUTE;
     TestBed.resetTestingModule();
     const { cloud, session } = setup();
+    cloud.start();
+    await answer('GET', 'auth/me', user);
     TestBed.tick();
     expect(cloud.user()).toBeNull();
     expect(session.timedOut()).toBe(true);
